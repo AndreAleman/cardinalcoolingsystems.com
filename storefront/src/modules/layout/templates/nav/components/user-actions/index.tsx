@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation"
 import { useCartCounts } from "@lib/hooks/use-cart-count"
 import { useCartPanel } from "@lib/context/cart-panel-context"
 import CartBridgeModal from "@modules/cart/components/cart-bridge"
+import { currentQuoteContext, trackQuoteClick } from "@lib/util/quote-request"
 
 interface UserActionsProps {
   onSearchClick?: () => void
@@ -97,6 +98,14 @@ export default function UserActions({ onSearchClick }: UserActionsProps) {
       {/* Request A Quote CTA */}
       <Link
         href="/us/contact"
+        onClick={(e) => {
+          // On a product page, carry that product into the form (lib/util/quote-request.ts)
+          const stored = currentQuoteContext()
+          if (!stored) return
+          e.preventDefault()
+          trackQuoteClick(stored.context, "quote", "header")
+          router.push(stored.href)
+        }}
         className="flex items-center gap-2 px-5 py-2.5 text-[16px] font-normal tracking-wide transition-all duration-200"
         style={{ backgroundColor: "white", color: "#B4000C", border: "1px solid white", borderRadius: "5px" }}
         onMouseEnter={(e) => {

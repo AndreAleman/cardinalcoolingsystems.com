@@ -2,6 +2,8 @@
 
 import { useState, useEffect } from "react"
 import Link from "next/link"
+import { useRouter } from "next/navigation"
+import { currentQuoteContext, trackQuoteClick } from "@lib/util/quote-request"
 import { sdk } from "@lib/config"
 import { HttpTypes } from "@medusajs/types"
 import { nonEmptyCategoryIds, pruneEmptyCategories } from "@lib/util/category-visibility"
@@ -64,6 +66,18 @@ export default function MobileMenu({ className = "" }: MobileMenuProps) {
       newExpanded.add(categoryName)
     }
     setExpandedCategories(newExpanded)
+  }
+
+  const router = useRouter()
+  // On a product page the quote button carries that product into the form.
+  const handleQuoteClick = (e: React.MouseEvent) => {
+    const stored = currentQuoteContext()
+    if (stored) {
+      e.preventDefault()
+      trackQuoteClick(stored.context, "quote", "mobile_menu")
+      router.push(stored.href)
+    }
+    handleLinkClick()
   }
 
   const handleLinkClick = () => {
@@ -155,7 +169,7 @@ export default function MobileMenu({ className = "" }: MobileMenuProps) {
                   href="/us/contact"
                   className="flex items-center justify-center w-full py-3.5 text-base font-semibold text-white"
                   style={{ backgroundColor: "#E3000F", borderRadius: "5px" }}
-                  onClick={handleLinkClick}
+                  onClick={handleQuoteClick}
                 >
                   Request a Quote
                 </Link>

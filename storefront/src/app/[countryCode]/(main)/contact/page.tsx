@@ -5,6 +5,7 @@ import { useState, useEffect, FormEvent, useRef } from "react"
 import { useBotGuard } from "@modules/common/components/bot-guard"
 import { filesToAttachments } from "@lib/util/attachments"
 import { captureEvent, identifyUser } from "@lib/util/posthog"
+import { quotePrefillFromSearch, type QuotePrefill } from "@lib/util/quote-request"
 import AttachmentInput from "@modules/common/components/attachment-input"
 
 declare global {
@@ -39,24 +40,20 @@ export default function ContactPage({ params }: Props) {
   const [submitStatus, setSubmitStatus] = useState<"idle" | "success" | "error">("idle")
   const [attachedFiles, setAttachedFiles] = useState<File[]>([])
   const formRef = useRef<HTMLFormElement>(null)
-  // Product and category pages link here with ?part= / ?product= / ?category=
-  // so the quote arrives with the part already named. Read from the URL in an
-  // effect rather than useSearchParams to keep the page statically rendered.
-  const [prefill, setPrefill] = useState<{ text: string; part?: string; category?: string } | null>(null)
+  // Product and category pages link here with ?part= / ?product= / ?options=
+  // / ?qty= / ?category= (lib/util/quote-request.ts) so the quote arrives with
+  // the part, size, alloy and quantity already written. Read from the URL in
+  // an effect rather than useSearchParams to keep the page statically rendered.
+  const [prefill, setPrefill] = useState<QuotePrefill | null>(null)
   useEffect(() => {
-    const q = new URLSearchParams(window.location.search)
-    const part = q.get("part") ?? undefined
-    const product = q.get("product") ?? undefined
-    const category = q.get("category") ?? undefined
-    if (!part && !product && !category) return
-    const lines = [
-      part || product ? `Part: ${[part, product].filter(Boolean).join(" — ")}` : null,
-      category ? `Category: ${category}` : null,
-      "Quantity: ",
-      "Size / connection: ",
-    ].filter(Boolean)
-    setPrefill({ text: lines.join("\n"), part, category })
+    setPrefill(quotePrefillFromSearch(window.location.search))
   }, [])
+  const isAvailability = prefill?.intent === "availability"
+  const formTitle = isAvailability
+    ? "Ask about availability"
+    : prefill
+      ? "Request a quote"
+      : "Contact Us"
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
@@ -105,7 +102,10 @@ export default function ContactPage({ params }: Props) {
           form_location: "contact_page",
           email: data.email,
           prefill_part: prefill?.part,
+          prefill_product: prefill?.product,
+          prefill_options: prefill?.options,
           prefill_category: prefill?.category,
+          intent: prefill ? prefill.intent : "general",
           suspected_scam: result.suspectedScam === true,
         })
         identifyUser(data.email, {
@@ -147,8 +147,8 @@ export default function ContactPage({ params }: Props) {
         <div className="mx-auto max-w-[1440px]">
           <div className="grid lg:grid-cols-2 gap-16 lg:gap-24 items-start">
 
-            {/* Left — headline + contact info */}
-            <div>
+            {/* Left — headline + contact info (below the form on phones) */}
+            <div className="order-2 lg:order-1">
               {/* Breadcrumb */}
               <nav className="flex items-center gap-2 text-sm mb-10" style={{ color: "#9ca3af" }}>
                 <Link href={`/${countryCode}`} className="hover:text-gray-900 transition-colors">Home</Link>
@@ -230,11 +230,30 @@ export default function ContactPage({ params }: Props) {
               </div>
             </div>
 
-            {/* Right — form */}
-            <div>
-              <h2 className="font-sans text-2xl font-normal tracking-tight mb-8" style={{ color: "#111111" }}>
-                Contact Us
+            {/* Right — form (first on phones, so it is never below the fold) */}
+            <div className="order-1 lg:order-2">
+              <h2 className="font-sans text-2xl font-normal tracking-tight mb-3" style={{ color: "#111111" }}>
+                {formTitle}
               </h2>
+              <p className="text-sm font-light mb-6" style={{ color: "#6b7280" }} data-testid="contact-response-time">
+                We reply within 1 business day. Prefer to talk?{" "}
+                <a href="tel:+16309479955" className="font-medium whitespace-nowrap" style={{ color: "#E3000F" }}>
+                  Call (630) 947-9955
+                </a>
+              </p>
+
+              {prefill?.summary && (
+                <div
+                  className="mb-6 px-4 py-3 text-sm"
+                  style={{ backgroundColor: "#fafafa", border: "1px solid #f0f0f0", borderRadius: "5px", color: "#111111" }}
+                  data-testid="contact-prefill-summary"
+                >
+                  <span className="block text-xs mb-0.5" style={{ color: "#6b7280" }}>
+                    {isAvailability ? "You are asking about" : "Your quote request is for"}
+                  </span>
+                  <span className="font-medium">{prefill.summary}</span>
+                </div>
+              )}
 
               {submitStatus === "success" && (
                 <div className="mb-6 p-4 text-sm font-light" style={{ backgroundColor: "rgba(227,0,15,0.05)", border: "1px solid rgba(227,0,15,0.15)", borderRadius: "5px", color: "#111" }}>
@@ -280,7 +299,7 @@ export default function ContactPage({ params }: Props) {
                     key={prefill?.text ?? "empty"}
                     name="message"
                     required
-                    rows={5}
+                    rows={prefill ? 7 : 5}
                     defaultValue={prefill?.text}
                     placeholder="Details regarding pressure, fittings, and estimated quantity..."
                     className={`${inputClass} resize-none`}
@@ -305,7 +324,7 @@ export default function ContactPage({ params }: Props) {
                   onMouseEnter={(e) => ((e.currentTarget as HTMLElement).style.backgroundColor = "#c0000d")}
                   onMouseLeave={(e) => ((e.currentTarget as HTMLElement).style.backgroundColor = "#E3000F")}
                 >
-                  {isSubmitting ? "Sending…" : "Send Message"}
+                  {isSubmitting ? "Sending…" : isAvailability ? "Ask about availability" : prefill ? "Request quote" : "Send Message"}
                   {!isSubmitting && (
                     <span
                       className="flex items-center justify-center w-6 h-6"

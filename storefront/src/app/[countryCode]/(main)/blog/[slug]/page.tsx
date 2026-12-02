@@ -4,6 +4,8 @@ import Link from "next/link"
 import { notFound } from "next/navigation"
 import { PortableText } from "next-sanity"
 import type { Metadata } from "next"
+import BlogProductCta from "@modules/blog/components/product-cta"
+import { blogCatalogTarget } from "@lib/util/blog-catalog-target"
 import { useState, useRef } from "react"
 
 // Type definitions
@@ -213,6 +215,29 @@ export default async function BlogPostPage({ params }: Props) {
     },
   }
 
+  // Blog -> catalog: one CTA after every post, plus a one-line link in the
+  // middle of long posts (placed before the heading nearest the midpoint).
+  const catalogTarget = blogCatalogTarget(
+    post.title,
+    (post.categories ?? []).map((c: PostCategory) => c.title)
+  )
+  const body: any[] = post.body ?? []
+  let bodyWithCta = body
+  if (body.length >= 14) {
+    const mid = Math.floor(body.length / 2)
+    const headings = body
+      .map((block, i) => (block?._type === "block" && /^h[2-4]$/.test(block.style ?? "") ? i : -1))
+      .filter((i) => i > 2 && i < body.length - 2)
+    const at = headings.length
+      ? headings.reduce((best, i) => (Math.abs(i - mid) < Math.abs(best - mid) ? i : best))
+      : mid
+    bodyWithCta = [
+      ...body.slice(0, at),
+      { _type: "productCta", _key: "product-cta-inline" },
+      ...body.slice(at),
+    ]
+  }
+
   return (
     <div className="bg-white">
       <script
@@ -315,9 +340,17 @@ export default async function BlogPostPage({ params }: Props) {
                 {post.body?.length && (
                   <div className="mx-auto w-full">
                     <PortableText 
-                      value={post.body}
+                      value={bodyWithCta}
                       components={{
                         types: {
+                          productCta: () => (
+                            <BlogProductCta
+                              countryCode={countryCode}
+                              postTitle={post.title}
+                              target={catalogTarget}
+                              variant="inline"
+                            />
+                          ),
                           table: ({value}) => (
                             <div className="my-8 overflow-x-auto">
                               <table className="min-w-full border-collapse border border-gray-300">
@@ -376,6 +409,13 @@ export default async function BlogPostPage({ params }: Props) {
                     />
                   </div>
                 )}
+
+                <BlogProductCta
+                  countryCode={countryCode}
+                  postTitle={post.title}
+                  target={catalogTarget}
+                  variant="end"
+                />
               </article>
             </div>
           </div>
