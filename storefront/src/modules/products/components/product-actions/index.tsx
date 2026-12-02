@@ -24,6 +24,13 @@ import {
   stainlessTubeQuoteHref,
 } from "@lib/stainless-tube"
 import {
+  quoteHref as contactQuoteHref,
+  rememberQuoteContext,
+  trackQuoteClick,
+  type QuoteContext,
+  type QuoteIntent,
+} from "@lib/util/quote-request"
+import {
   TUBE_STICK_FT,
   isTubeItem,
   roundUpToSticks,
@@ -273,14 +280,33 @@ export default function ProductActions({
     return { message: "In stock", color: "#16a34a" }
   }, [selectedVariant, inStock, availableStock])
 
-  // Carry the part into the contact form so the quote request arrives with a part number
-  const quoteParams = new URLSearchParams()
-  if (selectedVariant?.sku) quoteParams.set("part", selectedVariant.sku)
-  if (product.title) quoteParams.set("product", product.title)
-  const quoteQuery = quoteParams.toString()
+  // Carry the part into the contact form (lib/util/quote-request.ts): part
+  // number, product name, every selected option (size, alloy) and quantity,
+  // so the buyer never re-types what they were looking at.
+  const optionsKey = JSON.stringify(options)
+  const quoteContext: QuoteContext = useMemo(
+    () => ({
+      productName: product.title,
+      sku: selectedVariant?.sku,
+      options,
+      quantity: selectedVariant ? quantity : undefined,
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [product.title, selectedVariant?.sku, optionsKey, quantity, !!selectedVariant]
+  )
   const quoteHref = isTube
     ? stainlessTubeQuoteHref(countryCode, selectedVariant?.sku)
-    : `/${countryCode}/contact${quoteQuery ? `?${quoteQuery}` : ""}`
+    : contactQuoteHref(countryCode, quoteContext)
+  const availabilityHref = contactQuoteHref(countryCode, quoteContext, "availability")
+  const outOfStock = !!selectedVariant && !inStock && !isQuoteOnly
+  const trackQuote = (cta: string, intent: QuoteIntent = "quote") =>
+    trackQuoteClick(quoteContext, intent, cta)
+
+  // The header "Request A Quote" button reads this while the buyer is on
+  // this page, so it carries the same product. Tube keeps its own form.
+  useEffect(() => {
+    if (!isTube) rememberQuoteContext(countryCode, quoteContext)
+  }, [isTube, countryCode, quoteContext])
 
   return (
     <>
@@ -436,6 +462,7 @@ export default function ProductActions({
               style={{ backgroundColor: "#E3000F", borderRadius: "5px" }}
               onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.backgroundColor = "#c0000d" }}
               onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.backgroundColor = "#E3000F" }}
+              onClick={() => trackQuote("product_page")}
               data-testid="request-quote-link"
             >
               <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.5}>
@@ -467,7 +494,26 @@ export default function ProductActions({
         ) : (
           /* ── Normal layout ── */
           <div className="flex flex-col gap-y-3">
-            {/* Add to Cart */}
+            {/* Out of stock: a way to ask, never a dead disabled button */}
+            {outOfStock ? (
+              <>
+                <p className="text-sm m-0" style={{ color: "#374151" }} data-testid="out-of-stock-note">
+                  <strong className="font-medium" style={{ color: "#dc2626" }}>Out of stock online.</strong>{" "}
+                  Ask us for the lead time. We reply within 1 business day.
+                </p>
+                <Link
+                  href={availabilityHref}
+                  className="w-full h-12 flex items-center justify-center gap-2 text-sm font-semibold text-white transition-all duration-200"
+                  style={{ backgroundColor: "#E3000F", borderRadius: "5px" }}
+                  onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.backgroundColor = "#c0000d" }}
+                  onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.backgroundColor = "#E3000F" }}
+                  onClick={() => trackQuote("product_page", "availability")}
+                  data-testid="ask-availability-link"
+                >
+                  Ask about availability
+                </Link>
+              </>
+            ) : (
             <button
                 onClick={handleAddToCart}
                 disabled={!inStock || !selectedVariant || !!disabled || isAdding}
@@ -492,12 +538,14 @@ export default function ProductActions({
                   </>
                 )}
             </button>
+            )}
 
             {/* Quote path for buyers who don't buy by card: part number travels to the contact form */}
             <Link
               href={quoteHref}
               className="w-full h-11 flex items-center justify-center gap-2 text-sm font-semibold transition-colors duration-150 hover:bg-gray-50"
               style={{ color: "#111111", border: "1px solid #d1d5db", borderRadius: "5px" }}
+              onClick={() => trackQuote("product_page")}
               data-testid="request-quote-link"
             >
               Request a quote for this part
@@ -561,6 +609,8 @@ export default function ProductActions({
           optionsDisabled={!!disabled || isAdding}
           isQuoteOnly={isQuoteOnly}
           quoteHref={quoteHref}
+          availabilityHref={outOfStock ? availabilityHref : undefined}
+          onQuoteClick={(intent) => trackQuote("sticky_bar", intent)}
           countryCode={countryCode}
         />
       </div>

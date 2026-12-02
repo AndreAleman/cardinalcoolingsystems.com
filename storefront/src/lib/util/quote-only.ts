@@ -85,6 +85,10 @@ export function isVariantQuoteOnly(product: AnyProduct, variant: AnyVariant): bo
 /*
   True when no variant of the product can be bought, so listings and an
   unselected product page show "Quote only" instead of a price.
+
+  A product with no variants at all is quote-only too: there is nothing
+  to select and nothing to add to a cart, so the page must offer the
+  quote button, not a disabled "Select options".
 */
 export function isProductQuoteOnly(product: AnyProduct): boolean {
   if (!product) return false
@@ -92,6 +96,6 @@ export function isProductQuoteOnly(product: AnyProduct): boolean {
     return true
   }
   const variants = product.variants ?? []
-  if (!variants.length) return false
+  if (!variants.length) return true
   return variants.every((v) => isVariantQuoteOnly(product, v as AnyVariant))
 }
