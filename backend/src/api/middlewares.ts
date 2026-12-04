@@ -8,6 +8,7 @@ import {
 } from "@medusajs/framework"
 import { z } from "zod"
 import { InventorySync } from "./webhooks/inventory-sync/validators"
+import { stripMaxQuantityForAcross } from "../utils/promotion-max-quantity"
 import { ContactFormSchema } from "./store/contact/validators"
 import { CreateOrderDocumentsSchema } from "./admin/order-documents/validators"
 import { webhookMiddlewares } from "./webhooks/quickbooks-inventory/middlewares"
@@ -61,8 +62,26 @@ function authenticateInventorySync(
   next()
 }
 
+// Works around an admin form bug; see utils/promotion-max-quantity.ts. Cleans
+// both the raw and the validated body, since Medusa's own validator for this
+// route may already have run.
+function dropStrayPromotionMaxQuantity(
+  req: MedusaRequest,
+  _res: MedusaResponse,
+  next: MedusaNextFunction,
+) {
+  stripMaxQuantityForAcross(req.body)
+  stripMaxQuantityForAcross((req as any).validatedBody)
+  next()
+}
+
 export default defineMiddlewares({
   routes: [
+    {
+      matcher: "/admin/promotions",
+      methods: ["POST"],
+      middlewares: [dropStrayPromotionMaxQuantity],
+    },
     ...webhookMiddlewares,
     ...companyMiddlewares,
     ...adminCompanyMiddlewares,
